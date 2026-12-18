@@ -88,6 +88,15 @@ Erwartet: `{ok: true, rows: […]}`. Nach dem Eintrag steht «TST» erst beim n�
 
 Fehlerbilder: 401 = «Jeder» nicht gesetzt oder URL ohne `sig=`; 404 = Flow aus oder nicht veröffentlicht; 502 = Flow vor der Antwort abgebrochen (Ausführungsverlauf ansehen, roter Schritt; meist falscher Aktionsname, falscher interner Spaltenname oder unvollständiger Ausdruck); CORS-Fehler = meist einer der anderen Fehler; Power Automate setzt `Access-Control-Allow-Origin` selbst, also nicht zusätzlich setzen. Eintrag erscheint nie = rechts in der Bedingung `true` als Text statt als Ausdruck.
 
+## Zweiter Flow: «Ring frei Partien» (Partien zählen)
+Zählt jede beendete Partie; der Flow «Ring frei Rangliste» bleibt unverändert. Anleitung: `rangliste/ANLEITUNG.md`, Abschnitt 7.
+- Liste `Ring frei Partien`, nur die Spalte «Titel» (`Title`), keine weiteren Spalten.
+- Flow: Auslöser «Beim Empfang einer HTTP-Anforderung» (Jeder, POST, Schema leer), danach nur **Element erstellen** mit Titel = Ausdruck `string(triggerBody())`. Keine Antwort-Aktion, keine Bedingung; der Auslöser antwortet selbst mit 202.
+- Das Spiel schickt am Spielende per `navigator.sendBeacon` (Content-Type `text/plain;charset=UTF-8`) z. B. `{"g":"x3si6ouy","k":"KAF","s":20000,"r":1,"t":20,"era":0,"end":"quit","rs":0,"z":"2026-12-18T12:05"}`. Es liest keine Antwort, daher spielt CORS keine Rolle.
+- Die URL kommt in `index.html` bei `playUrl: ''`. Kommt nichts an: Ausführungsverlauf ansehen; 401 = «Jeder» nicht gesetzt, 404 = nicht veröffentlicht.
+- Kosten: eine Aktion pro Partie, rund 0,1 Credit.
+- Auswertung: Liste als CSV exportieren und in KAFs Projekt auf dem Mac auswerten lassen (`tools/partien-statistik.py`).
+
 ## Kosten und Abklärungen
 Agentenflow: 13 Copilot-Credits pro 100 ausgeführte Aktionen; dieser Flow hat 9 bis 10, also gut 1 Credit (rund 1 Rappen) pro Aufruf; meist ein Aufruf pro Partie. Das Gratis-Kontingent von M365-Copilot-Lizenzen gilt für den HTTP-Auslöser nicht. Ob das über die Copilot-Kapazität laufen darf, klärt KAF mit der IT. Alternative ohne Kosten pro Lauf: Power Automate Premium (Lizenz).
 

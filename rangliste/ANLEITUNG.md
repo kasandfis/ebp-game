@@ -195,6 +195,43 @@ Die Adresse enthält mit `sig=` eine geheime Signatur: Wer sie kennt, kann Eintr
    Die Antwort zeigt die Liste noch ohne «TST», weil der Flow vor dem Speichern antwortet. In der SharePoint-Liste steht danach eine Zeile «TST». Schritt 3 noch einmal ausführen: jetzt ist «TST» dabei.
 5. Die Zeile «TST» in der Liste wieder löschen.
 
+## 7. Partien zählen (optional)
+Die Rangliste speichert nur neue Bestleistungen. Wie oft wirklich gespielt wird und von wie vielen, zählt ein zweiter, sehr kleiner Flow: Das Spiel schickt ihm am Ende jeder Partie einen kurzen Eintrag, und er legt dafür eine Zeile in einer zweiten Liste an. Er antwortet nicht, und das Spiel wartet nicht auf ihn. Der Flow «Ring frei Rangliste» bleibt, wie er ist.
+
+Aufwand: etwa 5 Minuten. Kosten in Copilot Studio: eine Aktion pro Partie (13 Credits pro 100 Aktionen), also rund 0,1 Credit oder ein Zehntelrappen. 1000 Partien kosten etwa 130 Credits.
+
+Solange im Spiel bei `playUrl` keine Adresse steht, zählt das Spiel nichts.
+
+### 7.1 Liste anlegen
+Auf derselben SharePoint-Website: **+ Neu → Liste → Leere Liste**, Name `Ring frei Partien`, **Erstellen**. Keine weiteren Spalten, die Spalte «Titel» bleibt, wie sie ist. Der ganze Eintrag des Spiels landet als Text im Titel; zerlegt wird er erst bei der Auswertung.
+
+### 7.2 Flow anlegen
+1. Neuen Flow anlegen wie in Abschnitt 2, Name `Ring frei Partien`. Auslöser **Beim Empfang einer HTTP-Anforderung**, **Wer kann den Flow auslösen?** **Jeder**, Methode `POST`, JSON-Schema leer. Die Parallelität nicht einstellen.
+2. Darunter eine einzige Aktion: **Element erstellen** (Create item, SharePoint).
+   - **Websiteadresse**: dieselbe wie bei der Rangliste
+   - **Listenname**: `Ring frei Partien`
+   - **Titel**: als Ausdruck (fx):
+     ```
+     string(triggerBody())
+     ```
+3. Sonst nichts: keine Antwort, keine Bedingung.
+4. **Speichern**, in Copilot Studio **Veröffentlichen**. Im Auslöser die **HTTP-URL** vollständig kopieren (endet auf `sig=…`).
+
+### 7.3 Adresse ins Spiel eintragen
+Wie in Abschnitt 5, aber in `index.html` nach `playUrl: ''` suchen und die neue URL zwischen die Hochkommas setzen: `playUrl: 'https://…&sig=…',`. Die Adresse der Rangliste (`boardUrl`) bleibt daneben unverändert.
+
+### 7.4 Testen
+Eine Partie spielen und über **Esc → Projekt abschliessen** beenden. Nach einigen Sekunden steht in «Ring frei Partien» eine neue Zeile, deren Titel etwa so aussieht:
+```text
+{"g":"x3si6ouy","k":"KAF","s":20000,"r":1,"t":20,"era":0,"end":"quit","rs":0,"z":"2026-12-18T12:05"}
+```
+Testzeilen dürfen stehen bleiben oder gelöscht werden. Kommt nichts an: im Ausführungsverlauf des Flows nachsehen, ob ein Aufruf eingegangen ist (siehe «Wenn es nicht klappt»).
+
+### 7.5 Auswerten
+In der Liste **Exportieren → In CSV exportieren** und die Datei Claude geben, zusammen mit der Bitte um eine Auswertung. Daraus entstehen die Kennzahlen: Partien, Anzahl Geräte und Kürzel, gesamte Spielzeit, stärkster Tag und stärkste Uhrzeit, häufigstes Projektende, wie oft der Nachtrag erreicht und überstanden wurde, Partien pro Kürzel.
+
+Die Felder im Eintrag: `g` zufällige Gerätekennung, `k` zuletzt auf diesem Gerät eingetragenes Kürzel (leer vor dem ersten Eintrag), `s` Wirkung in CHF, `r` Runde (7 = Nachtrag 1), `t` Dauer in Sekunden, `era` Etappe 0 bis 6 (6 = Ökopolis), `end` Ursache des Projektendes, `rs` Rotstift-Treffer, `z` Ortszeit des Spielendes.
+
 ## Wenn es nicht klappt
 Die Antwort in der Konsole verrät meist den Grund. Zusätzlich zeigt der **Ausführungsverlauf** des Flows jeden Aufruf; ein fehlgeschlagener Schritt ist rot markiert und nennt den Fehler.
 
@@ -218,10 +255,13 @@ Die Antwort in der Konsole verrät meist den Grund. Zusätzlich zeigt der **Ausf
 ## Was gespeichert wird
 In der Liste: Kürzel (2 bis 4 Buchstaben), Wirkung in CHF, Runde, Ausbaustand der Gemeinde und Datum, eine Zeile pro Verbesserung. Keine Namen, keine E-Mail-Adressen, keine Cookies. Als «Erstellt von» erscheint das Konto der Person, der der Flow gehört. Die Antwort an das Spiel enthält nur diese fünf Werte pro Zeile.
 
+In «Ring frei Partien» (falls eingerichtet), eine Zeile pro Partie: eine zufällige Gerätekennung, die der Browser beim ersten Spiel erzeugt und die nichts über die Person verrät, das zuletzt auf diesem Gerät eingetragene Kürzel, Wirkung, Runde, Dauer, Etappe, Ursache des Projektendes, Rotstift-Treffer und Uhrzeit.
+
 Die Daten bleiben in EBPs Microsoft 365. Power Automate bewahrt jeden Aufruf 30 Tage im Ausführungsverlauf auf; darin können technische Angaben wie die IP-Adresse stehen. Einsehen können ihn nur die Besitzer des Flows.
 
 ## Grenzen
 - Wer die Adresse kennt, kann theoretisch Fantasiewerte schicken. Der Flow prüft Kürzel und Plausibilität; den Rest erledigt die Moderation in der Liste.
 - Eine Antwort dauert meist 2 bis 5 Sekunden. Das Spiel zeigt bis dahin die zuletzt geladene Liste und fragt höchstens alle drei Minuten neu nach; neue Einträge anderer erscheinen deshalb mit bis zu drei Minuten Verzögerung.
 - Weil die Anfragen nacheinander laufen, warten bei vielen gleichzeitigen Aufrufen einige etwas länger. Ist die Warteschlange voll, zeigt das Spiel «Rangliste nicht erreichbar.» und läuft normal weiter. Die persönliche Bestleistung bleibt immer im Browser gespeichert.
+- Partien zählen: Die Gerätekennung zählt Browser, nicht Personen. Wer auf zwei Geräten, im privaten Fenster oder nach dem Löschen der Browserdaten spielt, zählt mehrfach; zwei Personen am selben Gerät zählen einfach. Partien, die durch Schliessen des Tabs mitten im Spiel enden, werden nicht gezählt.
 - Die Antwort enthält alle Zeilen der Liste (höchstens 5000). Für einige hundert Einträge ist das problemlos.

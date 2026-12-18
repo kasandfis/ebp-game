@@ -388,6 +388,9 @@ RF.CONFIG = {
   // EBP-Rangliste: the HTTP URL of the Power Automate flow (see docs/rangliste-sharepoint.md),
   // or of the Google Apps Script fallback. Empty = no online list; the game then shows only the personal best.
   boardUrl: 'https://defaultb2e3a76893a541718310d2fda94653.28.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/27/workflows/6534d94182bd407f956e807f38935b8d/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=f1d68MiHi5LnKy3_F1U8UTdTp0mt_49-9Im9szze_0w',
+  // Partien zählen: the HTTP URL of the second, one-step flow that logs every finished game.
+  // Empty = no counting.
+  playUrl: '',
   credit: 'Erstellt von KAF mit Unterstützung von Claude'
 };
 
@@ -743,7 +746,31 @@ RF.svgURI = function (svg) { return 'data:image/svg+xml;charset=utf-8,' + encode
     return call({ op: 'top', k: k || '' });
   }
 
+  // Partien: every finished game, fire and forget, to a second flow that only appends a row
+  // (docs/rangliste-sharepoint.md, «Partien zählen»). No answer is read, so no CORS is needed.
+  function playUrl() { return (RF.CONFIG && RF.CONFIG.playUrl) || ''; }
+  function device() {   // a random id per browser: the count can tell people apart without knowing who they are
+    try {
+      var d = localStorage.getItem('ringfrei.device');
+      if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('ringfrei.device', d); }
+      return d;
+    } catch (e) { return 'ohne'; }
+  }
+  function stamp() {    // local time, "2026-12-18T12:05": the export's own date format depends on the SharePoint language
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function played(rep) {
+    if (!playUrl()) return;
+    var k = ''; try { k = localStorage.getItem('ringfrei.lastKuerzel') || ''; } catch (e) { }
+    var body = JSON.stringify({ g: device(), k: k, s: Math.round(rep.score || 0), r: rep.round || 0, t: Math.round(rep.timeSec || 0),
+      era: rep.era || 0, end: rep.killer || '', rs: rep.struck || 0, z: stamp() });
+    try { if (navigator.sendBeacon && navigator.sendBeacon(playUrl(), body)) return; } catch (e) { }
+    try { fetch(playUrl(), { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body }).catch(function () { }); } catch (e) { }
+  }
+
   RF.Board = {
+    played: played,
     enabled: enabled,
     // last list seen, for instant display while the fresh one loads (or when offline)
     cached: cacheGet,
@@ -7053,6 +7080,8 @@ RF.MUSIC_DATA = {"m1":{"bpm":118.0,"beats":112,"dur":56.94916099773243,"b64":"//
       maxTown: S.stats.maxTown, tools: S.stats.tools, gutachten: S.stats.gutachten, struck: S.stats.struck, funded: S.stats.funded,
       era: S.era, eraName: TXT.eras[S.era]
     };
+    // count the game (never the bot's test runs)
+    if (!DEBUG_BOT && RF.Board && RF.Board.played) { try { RF.Board.played(report); } catch (e) { } }
     if (RF.UI && RF.UI.showReport) RF.UI.showReport(report);
   }
   // the report shows the town at its best, not the rubble
